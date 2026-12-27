@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Finals Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2f7;--card:#fff;--ink:#14213d;--acc:#1d5fd1;--hi:#ffd23f;--line:#cbd5e3}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Cairo,sans-serif}
+main{max-width:640px;margin:auto;padding:12px}h1{font-weight:900;margin:8px 0}
+nav{display:flex;gap:4px;margin-bottom:10px}nav button{flex:1}
+button,input,select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button{cursor:pointer;font-weight:600}button.on,.pri{background:var(--acc);color:#fff}
+.box{background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:6px;margin:6px 0;align-items:center}.row input[type=text]{flex:1;min-width:0}
+input[type=checkbox]{width:24px;height:24px}
+table{width:100%;border-collapse:collapse;text-align:center}td,th{padding:7px 3px;border-bottom:1px solid var(--line)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.cal div{min-height:48px;background:var(--bg);border-radius:6px;font-size:12px;overflow:hidden}
+.cal .ex{background:var(--hi);font-weight:600}.warn{background:var(--hi);padding:8px;border-radius:8px}
+</style></head><body><main>
+<h1>Finals Tracker 🔥</h1><div id="warn"></div>
+<div class="box row"><select id="who"></select><input type="text" id="name" placeholder="New name"><button id="join">Join</button></div>
+<nav></nav><div id="view"></div></main>
+<script>
+// ===== Edit here =====
+const DB = "https://finalstracker-720e2-default-rtdb.europe-west1.firebasedatabase.app"; // Firebase URL, e.g. "https://xxxx-default-rtdb.firebaseio.com"
+const START = "2026-12-28", END = "2027-01-21";
+// ====================
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const load=(k)=>{try{return localStorage.getItem(k)}catch{return null}};
+const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+const x=(sub,date,info)=>({sub,date,info,fixed:true});
+const FIXED={f1:x("Decision Making and Problem Solving Skills","2026-12-29","10:00, Online, Engineering building"),
+f2:x("Logical Design","2027-01-04","09:30"),f3:x("Theory of Machines","2027-01-11","13:00"),f4:x("Fluid Mechanics","2027-01-18","09:30"),
+f5:x("Mechanical Design of Machine Parts","2027-01-20","09:30"),f6:x("Entrepreneurship","2027-01-21","15:00, Online, Engineering building")};
+let data={},me=load("me")||"",tab=0,month=new Date(START+"T00:00"),day=iso(new Date());
+if(day<START)day=START; if(day>END)day=END;
+
+async function pull(){
+  if(DB){try{const r=await fetch(DB+"/tracker.json");if(!r.ok)throw 0;data=await r.json()||{};$("#warn").innerHTML=""}
+    catch{$("#warn").innerHTML='<p class="warn">Cannot reach the database</p>'}}
+  else{data=JSON.parse(load("tracker")||"{}");$("#warn").innerHTML='<p class="warn">Demo mode: data is saved on this device only</p>'}
+}
+async function put(path,val){
+  const p=path.split("/");let o=data;p.slice(0,-1).forEach(k=>o=o[k]??={});
+  if(val===null)delete o[p.at(-1)];else o[p.at(-1)]=val;
+  if(!DB){save("tracker",JSON.stringify(data));return true}
+  try{const r=await fetch(`${DB}/tracker/${p.map(encodeURIComponent).join("/")}.json`,{method:"PUT",body:JSON.stringify(val)});if(!r.ok)throw 0;return true}
+  catch{alert("Not saved, try again");return false}
+}
+const full=a=>a&&[0,1,2].every(i=>a[i]&&a[i].t&&a[i].d);
+function stats(n){
+  const days=data.days?.[n]||{};let m=0,s=0,b=0,run=0,prev=null;
+  Object.keys(days).sort().forEach(d=>{
+    if(d<START||d>END)return;
+    if(full(days[d].s))s++;
+    if(!full(days[d].m))return;
+    m++; run=prev&&(new Date(d)-new Date(prev))===864e5?run+1:1; prev=d;
+    if(run%3===0)b+=10;
+  });
+  const y=new Date();y.setDate(y.getDate()-1);
+  return{n,m,s,b,run:prev>=iso(y)?run:0,total:m*20+s*10+b};
+}
+function who(){
+  $("#who").innerHTML='<option value="">Who are you?</option>'+Object.keys(data.users||{}).map(n=>`<option ${n===me?"selected":""}>${esc(n)}</option>`).join("");
+}
+function render(){
+  who();
+  $("nav").innerHTML=["My day","Ranking","Group","Exams"].map((t,i)=>`<button class="${i===tab?"on":""}" data-tab="${i}">${t}</button>`).join("");
+  const v=$("#view"),names=Object.keys(data.users||{});
+  if(tab===0){
+    if(!data.users?.[me]){v.innerHTML='<div class="box">Join or pick your name above to start.</div>';return}
+    const r=data.days?.[me]?.[day]||{};
+    const list=(k,title)=>`<h3>${title}</h3>`+[0,1,2].map(i=>`<div class="row"><input type="checkbox" id="${k}d${i}" ${r[k]?.[i]?.d?"checked":""}><input type="text" id="${k}t${i}" value="${esc(r[k]?.[i]?.t)}" placeholder="Task ${i+1}"></div>`).join("");
+    v.innerHTML=`<div class="box"><input type="date" id="day" min="${START}" max="${END}" value="${day}">${list("m","Main tasks (20 points)")}${list("s","Side tasks (+10 bonus)")}<button class="pri" id="savebtn">Save my day</button></div>`;
+  }else if(tab===1){
+    const rows=names.map(stats).sort((a,b)=>b.total-a.total||b.m-a.m);
+    v.innerHTML=`<div class="box"><table><tr><th>Rank<th>Name<th>Main<th>Side<th>Streak<th>Total</tr>${rows.map((x,i)=>`<tr><td>${["🥇","🥈","🥉"][i]||i+1}<td>${esc(x.n)}<td>${x.m}<td>${x.s}<td>🔥${x.run}<td><b>${x.total}</b></tr>`).join("")}</table></div>`;
+  }else if(tab===2){
+    const t=iso(new Date());
+    v.innerHTML=names.map(n=>{const r=data.days?.[n]?.[t]||{};const l=[...(r.m||[]),...(r.s||[])].filter(x=>x?.t);
+      return`<div class="box"><b>${esc(n)}</b>${l.map(x=>`<div>${x.d?"✅":"⬜"} ${esc(x.t)}</div>`).join("")||"<div>No tasks yet today</div>"}</div>`}).join("")||'<div class="box">No one has joined yet.</div>';
+  }else{
+    const ex=Object.entries({...FIXED,...data.exams}).sort((a,b)=>a[1].date.localeCompare(b[1].date));
+    const y=month.getFullYear(),mo=month.getMonth(),today=iso(new Date());
+    let cells="Sun,Mon,Tue,Wed,Thu,Fri,Sat".split(",").map(d=>`<b>${d}</b>`).join("")+"<span></span>".repeat(new Date(y,mo,1).getDay());
+    for(let d=1;d<=new Date(y,mo+1,0).getDate();d++){const k=iso(new Date(y,mo,d)),e=ex.filter(x=>x[1].date===k);
+      cells+=`<div class="${e.length?"ex":""}">${d}${e.map(x=>`<br>${esc(x[1].sub)}`).join("")}</div>`}
+    const next=ex.find(x=>x[1].date>=today);
+    v.innerHTML=`<div class="box">${next?`Next exam: <b>${esc(next[1].sub)}</b>, in ${Math.round((new Date(next[1].date)-new Date(today))/864e5)} day(s)`:"No upcoming exams."}</div>
+<div class="box"><div class="row"><button data-mo="-1">Prev</button><b style="flex:1;text-align:center">${mo+1} / ${y}</b><button data-mo="1">Next</button></div><div class="cal">${cells}</div></div>
+<div class="box"><div class="row"><input type="text" id="sub" placeholder="Subject"><input type="date" id="exd"></div><div class="row"><input type="text" id="info" placeholder="Topics and time"><button class="pri" id="addex">Add</button></div>
+${ex.map(([id,e])=>`<div class="row"><span style="flex:1"><b>${esc(e.sub)}</b> ${esc(e.date)}<br>${esc(e.info)}</span>${e.fixed?"":`<button data-del="${esc(id)}">Delete</button>`}</div>`).join("")}</div>`;
+  }
+}
+document.onclick=async e=>{
+  const t=e.target,d=t.dataset;
+  if(d.tab){tab=+d.tab;await pull();render()}
+  else if(d.mo){month.setMonth(month.getMonth()+ +d.mo);render()}
+  else if(d.del){if(confirm("Delete this exam?")){await put("exams/"+d.del,null);render()}}
+  else if(t.id==="join"){const n=$("#name").value.trim().replace(/[.#$\[\]\/]/g,"");if(!n)return;
+    await pull(); if(!data.users?.[n]&&!await put("users/"+n,true))return; me=n;save("me",n);$("#name").value="";render()}
+  else if(t.id==="savebtn"){const get=k=>[0,1,2].map(i=>{const x=$(`#${k}t${i}`).value.trim();return{t:x,d:!!x&&$(`#${k}d${i}`).checked}});
+    if(await put(`days/${me}/${day}`,{m:get("m"),s:get("s")}))t.textContent="Saved ✓"}
+  else if(t.id==="addex"){const sub=$("#sub").value.trim(),date=$("#exd").value;if(!sub||!date)return alert("Enter subject and date");
+    await put("exams/e"+Date.now(),{sub,date,info:$("#info").value.trim()});render()}
+};
+document.onchange=e=>{
+  if(e.target.id==="who"){me=e.target.value;save("me",me);render()}
+  if(e.target.id==="day"){const x=e.target.value;if(x>=START&&x<=END)day=x;render()}
+};
+pull().then(render);
+</script></body></html>
